@@ -38,24 +38,28 @@ func (w currentLogWriter) Write(p []byte) (int, error) {
 	return gin.DefaultWriter.Write(p)
 }
 
+var beijing = time.FixedZone("UTC+8", 8*60*60)
+
+func LogTime(t time.Time) string { return t.In(beijing).Format(time.DateTime) }
+
 func SysLog(s string) {
 	t := time.Now()
 	LogWriterMu.RLock()
-	_, _ = fmt.Fprintf(gin.DefaultWriter, "[SYS] %v | %s \n", t.Format("2006/01/02 - 15:04:05"), s)
+	_, _ = fmt.Fprintf(gin.DefaultWriter, "[SYS] %v | %s \n", LogTime(t), s)
 	LogWriterMu.RUnlock()
 }
 
 func SysError(s string) {
 	t := time.Now()
 	LogWriterMu.RLock()
-	_, _ = fmt.Fprintf(gin.DefaultErrorWriter, "[SYS] %v | %s \n", t.Format("2006/01/02 - 15:04:05"), s)
+	_, _ = fmt.Fprintf(gin.DefaultErrorWriter, "[SYS] %v | %s \n", LogTime(t), s)
 	LogWriterMu.RUnlock()
 }
 
 func FatalLog(v ...any) {
 	t := time.Now()
 	LogWriterMu.RLock()
-	_, _ = fmt.Fprintf(gin.DefaultErrorWriter, "[FATAL] %v | %v \n", t.Format("2006/01/02 - 15:04:05"), v)
+	_, _ = fmt.Fprintf(gin.DefaultErrorWriter, "[FATAL] %v | %v \n", LogTime(t), v)
 	LogWriterMu.RUnlock()
 	os.Exit(1)
 }

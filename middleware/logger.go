@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -10,6 +11,8 @@ import (
 )
 
 const RouteTagKey = "route_tag"
+
+var canvasRequestID = regexp.MustCompile(`^req-[0-9a-f]{24}$`)
 
 func RouteTag(tag string) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -23,9 +26,10 @@ func SetUpLogger(server *gin.Engine) {
 	server.Use(gin.LoggerWithConfig(gin.LoggerConfig{
 		Output: common.LogWriter,
 		Formatter: func(param gin.LogFormatterParams) string {
-			var requestID string
-			if param.Keys != nil {
-				requestID, _ = param.Keys[common.RequestIdKey].(string)
+			gatewayID, _ := param.Keys[common.RequestIdKey].(string)
+			correlation := ""
+			if ids := param.Request.Header.Values("X-Request-ID"); len(ids) == 1 && canvasRequestID.MatchString(ids[0]) {
+				correlation = " | request_id=" + ids[0]
 			}
 			tag, _ := param.Keys[RouteTagKey].(string)
 			if tag == "" {
@@ -45,10 +49,11 @@ func SetUpLogger(server *gin.Engine) {
 				// with ?key=.
 				path = param.Request.URL.Path
 			}
-			return fmt.Sprintf("[GIN] %s | %s | %s | %3d | %13v | %15s | %7s %s\n",
-				param.TimeStamp.Format("2006/01/02 - 15:04:05"),
+			return fmt.Sprintf("[GIN] %s | %s | %s%s | %3d | %13v | %15s | %7s %s\n",
+				common.LogTime(param.TimeStamp),
 				tag,
-				requestID,
+				gatewayID,
+				correlation,
 				param.StatusCode,
 				param.Latency,
 				param.ClientIP,

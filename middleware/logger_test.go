@@ -15,6 +15,39 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCanvasRequestIDCorrelatesIndependentGatewayAttempts(t *testing.T) {
+	var output bytes.Buffer
+	previous := gin.DefaultWriter
+	gin.DefaultWriter = &output
+	t.Cleanup(func() { gin.DefaultWriter = previous })
+	router := gin.New()
+	router.Use(RequestId())
+	SetUpLogger(router)
+	router.GET("/", func(c *gin.Context) { c.Status(200) })
+	const supplied = "req-0123456789abcdef01234567"
+	seen := map[string]bool{}
+	for _, values := range [][]string{{supplied}, {supplied}, nil, {"invalid"}, {supplied, supplied}} {
+		output.Reset()
+		req := httptest.NewRequest("GET", "/", nil)
+		for _, v := range values {
+			req.Header.Add("X-Request-ID", v)
+		}
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, req)
+		gatewayID := out.Header().Get(common.RequestIdKey)
+		require.NotEmpty(t, gatewayID)
+		require.NotEqual(t, supplied, gatewayID)
+		require.False(t, seen[gatewayID])
+		seen[gatewayID] = true
+		assert.Contains(t, output.String(), gatewayID)
+		if len(values) == 1 && values[0] == supplied {
+			assert.Contains(t, output.String(), "request_id="+supplied)
+		} else {
+			assert.NotContains(t, output.String(), "request_id=")
+		}
+	}
+}
+
 func TestSetUpLoggerMasksQueryCredentials(t *testing.T) {
 	previousMode, previousWriter := gin.Mode(), gin.DefaultWriter
 	gin.SetMode(gin.TestMode)
